@@ -1,7 +1,7 @@
-# 🔥 Cal Counter
+# Cal Counter
 
-Contador de calorías y macronutrientes, al estilo de Fitia o MyFitnessPal, con el mismo estilo visual que GymLog (azul marino, cian y letra redondeada).
-Es un prototipo: una PWA sin servidor ni proceso de compilación. Se instala en el móvil y todos los datos se guardan en el dispositivo.
+Contador de calorías y macronutrientes, al estilo de Fitia o MyFitnessPal. Diseño claro en blanco y negro, con color solo en los datos y los alimentos.
+Es un prototipo: una PWA sin servidor ni proceso de compilación (<https://cal-counter-app.vercel.app>) y una app Android que la envuelve y añade widgets y Health Connect. Todos los datos se guardan en el dispositivo.
 
 ## Funciones
 
@@ -14,8 +14,20 @@ Es un prototipo: una PWA sin servidor ni proceso de compilación. Se instala en 
 - **Comidas fijas diarias**: eliges un alimento, una cantidad y una comida (p. ej. café con leche en el desayuno) y se añade solo al diario los días de la semana que elijas. Se activan con "Repetir" al añadir un alimento o desde Ajustes.
 - **Crear alimentos propios**, recientes y edición o borrado con "deshacer".
 - **Objetivos automáticos** con Mifflin-St Jeor según sexo, edad, altura, peso, actividad y objetivo.
+- **Cardio**: sesiones con minutos y calorías estimadas (MET), objetivo diario, pasos y, si quieres, las calorías del cardio sumadas al presupuesto del día.
 - **Progreso**: calorías de los últimos 7 días, medias, racha y evolución del peso.
 - **Agua**, exportar e importar datos y uso sin conexión.
+
+## App Android
+
+Descarga: [cal-counter.apk](https://github.com/sagreramarc/cal-counter/releases/latest/download/cal-counter.apk) (Android 8 o superior).
+
+- **Dos widgets**: calorías restantes del día y minutos de cardio con los pasos.
+- **Samsung Health** a través de Health Connect: pasos y entrenos. En Samsung Health hay que activar la sincronización en Ajustes → Health Connect.
+- La interfaz es la web publicada en Vercel, así que los cambios de la web llegan sin actualizar la app. Lo nativo está en `android/`.
+- Se compila y se prueba en un emulador con GitHub Actions (`.github/workflows/android.yml`). Cada cambio en `android/` en `main` publica una versión nueva.
+
+> ⚠️ `android/app/prototype.p12` es una clave de firma de prototipo y es pública. Antes de publicar en Google Play hay que crear una privada.
 
 ## IA: Gemini (capa gratuita de Google)
 
@@ -37,21 +49,24 @@ python -m http.server 5173
 # abre http://localhost:5173
 ```
 
-La cámara necesita **HTTPS** o `localhost`. Para probarla en el móvil, activa GitHub Pages (Settings → Pages → rama `main`) o usa un túnel.
+La cámara necesita **HTTPS** o `localhost`. Para probarla en el móvil, usa la versión publicada.
 
 ## Estructura
 
 ```
 index.html            Shell de la app
-css/styles.css        Tema con la paleta de GymLog
+css/styles.css        Tema claro
 js/app.js             Vistas: diario, añadir, detalle, IA, progreso, ajustes
 js/store.js           Estado, localStorage y cálculo de objetivos
 js/foods.js           Base de alimentos y búsqueda sin tildes
 js/api.js             Open Food Facts y Gemini
 js/scanner.js         Lector de códigos de barras
+js/cardio.js          Tipos de cardio, calorías y resumen del día
+js/native.js          Puente con la app Android
 js/icons.js           Iconos propios en SVG
 js/controls.js        Selector propio (sustituye a los desplegables del sistema)
-fonts/                Fuente Nunito incluida (sin Google Fonts)
+fonts/                Fuente Onest incluida (sin Google Fonts)
+android/              App Android: WebView, widgets y Health Connect
 sw.js                 Service worker (uso sin conexión)
 ```
 
@@ -60,7 +75,7 @@ sw.js                 Service worker (uso sin conexión)
 - Cuentas y sincronización en la nube
 - Recetas y comidas guardadas
 - Micronutrientes (fibra, azúcar, sal)
-- Integración con Google Fit / Health Connect y con el gimnasio
+- Integración con la app del gimnasio
 - Backend propio para la IA (proteger la clave y controlar la cuota)
 
 Datos de productos: © Open Food Facts contributors, bajo licencia ODbL.
