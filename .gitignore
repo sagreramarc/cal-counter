@@ -2,3 +2,7 @@
 node_modules/
 
 .vercel
+
+android/.gradle/
+android/**/build/
+android/local.properties

@@ -2,8 +2,10 @@ import { FOODS, searchLocal } from "./foods.js";
 import { state, save, uid, dayKey, getDay, nutrients, totals, addEntry, addFixed, applyFixed, WEEKDAYS, ALL_DAYS, fixedDays, daysLabel, MEALS, ACTIVITY, GOALS, computeGoals } from "./store.js";
 import { lookupBarcode, searchOFF, analyzeFood, imageToB64, AI_MODELS } from "./api.js";
 import { startScanner } from "./scanner.js";
-import { hydrateIcons } from "./icons.js";
+import { foodIcon, hydrateIcons } from "./icons.js";
 import { enhanceSelects } from "./controls.js";
+import { CARDIO, cardioType, cardioKcal, addCardio, cardioDay, kcalBudget } from "./cardio.js";
+import { isApp, APK_URL, health, connectHealth, refreshHealth, pinWidget, saveFile, startNative } from "./native.js";
 
 // ---------- utilidades ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -62,7 +64,6 @@ function go(tab) {
   ui.anim = true;
   setNavIndicator();
   document.querySelectorAll("#navbar button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  $("#fab").classList.toggle("hidden", tab !== "diary");
   render();
   window.scrollTo({ top: 0 });
 }
@@ -71,7 +72,7 @@ function setNavIndicator() {
   $("#navbar").style.setProperty("--k", Math.max(0, tabs.findIndex((b) => b.dataset.tab === ui.tab)));
 }
 function render() {
-  ({ diary: renderDiary, progress: renderProgress, settings: renderSettings })[ui.tab]();
+  ({ diary: renderDiary, cardio: renderCardio, progress: renderProgress, settings: renderSettings })[ui.tab]();
   afterRender();
   $("#avatar").textContent = (state.profile?.name || "C").trim().charAt(0).toUpperCase();
   const h = new Date().getHours();
@@ -107,9 +108,32 @@ function countUp(el, from, to) {
   requestAnimationFrame(step);
 }
 
-$("#fab").onclick = () => openAdd(defaultMeal());
 $("#openSearch").onclick = () => openAdd(defaultMeal());
 $("#openScan").onclick = () => { ui.meal = defaultMeal(); openBarcode(); };
+
+// Bloque principal: número grande y anillo que se llena con lo hecho (comido o entrenado).
+const APPLE = `<svg viewBox="80 40 352 420" aria-hidden="true"><path d="M258 132C256 92 284 62 330 56C334 98 304 128 258 132Z" fill="currentColor"/><path d="M256 178C280 158 318 146 352 152C398 160 420 204 420 256C420 322 392 392 352 428C334 444 312 448 292 440C278 434 268 430 256 430C244 430 234 434 220 440C200 448 178 444 160 428C120 392 92 322 92 256C92 204 114 160 160 152C194 146 232 158 256 178Z" fill="currentColor"/></svg>`;
+function hero({ cls = "", icon, from, pct, nFrom, n, label, sub }) {
+  const C = 2 * Math.PI * 45, off = (p) => (C * (1 - p)).toFixed(2);
+  return `<section class="hero ${cls}"><div class="grow"><span class="big" data-from="${nFrom}" data-count="${n}">${fmt(n)}</span><span class="lbl">${label}</span><span class="sub">${sub}</span></div>
+    <div class="gauge"><svg class="r" viewBox="0 0 104 104"><circle class="track" cx="52" cy="52" r="45"/>${pct > 0 ? `<circle class="bar" cx="52" cy="52" r="45" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off(from)}" data-to="${off(pct)}"/>` : ""}</svg><span class="in">${icon}</span></div></section>`;
+}
+// Fecha y semana (de lunes a domingo) del día que se está viendo. El punto marca los días con algo apuntado.
+function dateRow() {
+  const today = dayKey();
+  const mon = shiftDate(ui.date, -((new Date(ui.date + "T12:00").getDay() + 6) % 7));
+  const has = (k) => (ui.tab === "cardio" ? cardioDay(k).min > 0 : state.days[k]?.entries.length > 0);
+  return `<div class="date-row"><div><h1>${dateLabel(ui.date)}</h1>
+      <div class="sub">${new Date(ui.date + "T12:00").toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}</div></div>
+      <div><button class="icon-btn" data-shift="-7" aria-label="Semana anterior"><span class="msr">chevron_left</span></button>
+      <button class="icon-btn" data-shift="7" aria-label="Semana siguiente" ${shiftDate(mon, 7) > today ? "disabled style='opacity:.3'" : ""}><span class="msr">chevron_right</span></button></div></div>
+    <div class="week">${WEEKDAYS.map((w, i) => { const k = shiftDate(mon, i); return `<button data-day="${k}" class="${k === ui.date ? "on" : ""} ${has(k) ? "has" : ""}" ${k > today ? "disabled" : ""} aria-label="${w.t} ${+k.slice(8)}" aria-pressed="${k === ui.date}">${w.s}<i>${+k.slice(8)}</i></button>`; }).join("")}</div>`;
+}
+function wireDateRow() {
+  const to = (k) => { ui.date = k > dayKey() ? dayKey() : k; ui.anim = true; render(); };
+  view.querySelectorAll("[data-shift]").forEach((b) => (b.onclick = () => to(shiftDate(ui.date, +b.dataset.shift))));
+  view.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => to(b.dataset.day)));
+}
 
 // ================= DIARIO =================
 function renderDiary() {
@@ -121,19 +145,19 @@ function renderDiary() {
   }
   const g = state.goals;
   const t = totals(day.entries);
-  const left = g.kcal - t.kcal;
-  const pct = Math.min(1, t.kcal / g.kcal);
-  const C = 2 * Math.PI * 60;
-  const prev = ui.prev && ui.prev.date === ui.date ? ui.prev : { pct: 0, left: g.kcal, w: {} };
-  const ringFrom = ui.anim ? 0 : prev.pct;
+  const budget = kcalBudget(ui.date);
+  const left = budget - t.kcal;
+  const pct = Math.max(0, Math.min(1, t.kcal / budget));
+  const cd = cardioDay(ui.date);
+  const prev = ui.prev && ui.prev.date === ui.date ? ui.prev : { pct: 0, left: budget, w: {} };
   const widths = {};
 
   const macro = (k, label, color) => {
     const w = Math.min(100, (t[k] / g[k]) * 100 || 0);
     widths[k] = w;
     const from = ui.anim ? 0 : prev.w[k] ?? 0;
-    return `<div class="macro"><div class="top"><span>${label}</span></div>
-      <div class="val">${r0(t[k])} <span class="muted small">/ ${g[k]} g</span></div>
+    return `<div class="macro"><div class="top">${label}</div>
+      <div class="val" style="color:${color}">${r0(t[k])} g<span class="muted small">de ${g[k]} g</span></div>
       <div class="progress"><i style="width:${from}%;background:${color};color:${color}" data-w="${w}"></i></div></div>`;
   };
 
@@ -141,45 +165,28 @@ function renderDiary() {
   <div class="fade-in">
     ${!state.profile ? `<div class="banner"><span class="msr">waving_hand</span><div><b>¡Bienvenido a Cal Counter!</b><br>Configura tu perfil para calcular tus calorías y macros.
       <div style="margin-top:8px"><button class="btn filled" data-go="settings">Configurar</button></div></div></div>` : ""}
-    <div class="date-row">
-      <button class="icon-btn" data-shift="-1" aria-label="Día anterior"><span class="msr">chevron_left</span></button>
-      <div style="text-align:center"><h1>${dateLabel(ui.date)}${ui.date === dayKey() ? '<span class="live"></span>' : ""}</h1>
-        <div class="sub">${new Date(ui.date + "T12:00").toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}</div></div>
-      <button class="icon-btn" data-shift="1" aria-label="Día siguiente" ${ui.date >= dayKey() ? "disabled style='opacity:.3'" : ""}><span class="msr">chevron_right</span></button>
+    ${dateRow()}
+
+    ${hero({ cls: left < 0 ? "over" : "", icon: APPLE, from: ui.anim ? 0 : prev.pct, pct, nFrom: ui.anim ? budget : Math.abs(prev.left), n: Math.abs(left),
+      label: left < 0 ? "kcal de más" : "kcal restantes",
+      sub: `${fmt(t.kcal)} de ${fmt(budget)}${budget > g.kcal ? `, con ${fmt(budget - g.kcal)} del cardio` : ""}` })}
+    <div class="macros">
+      ${macro("p", "Proteínas", "var(--prot)")}
+      ${macro("c", "Carbos", "var(--carb)")}
+      ${macro("f", "Grasas", "var(--fat)")}
     </div>
 
-    <section class="card">
-      <div class="summary">
-        <div class="ring ${left < 0 ? "over" : ""}">
-          <svg width="140" height="140" viewBox="0 0 140 140">
-            <circle class="track" cx="70" cy="70" r="60" fill="none" stroke-width="12"/>
-            <circle class="bar" cx="70" cy="70" r="60" fill="none" stroke-width="12" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - ringFrom)}" data-to="${C * (1 - pct)}"/>
-          </svg>
-          <div class="ring-center"><span class="big" data-from="${ui.anim ? 0 : Math.abs(prev.left)}" data-count="${Math.abs(left)}">${fmt(Math.abs(left))}</span><span class="lbl">${left < 0 ? "kcal de más" : "kcal restantes"}</span></div>
-        </div>
-        <div class="stats">
-          <div class="stat"><span class="msr">flag</span><div><b>${fmt(g.kcal)}</b><span class="small">Objetivo</span></div></div>
-          <div class="stat"><span class="msr">restaurant</span><div><b>${fmt(t.kcal)}</b><span class="small">Consumidas</span></div></div>
-          <div class="stat"><span class="msr">local_fire_department</span><div><b>${fmt(pct * 100)}%</b><span class="small">Del objetivo</span></div></div>
-        </div>
-      </div>
-      <div class="macros">
-        ${macro("p", "Proteínas", "var(--prot)")}
-        ${macro("c", "Carbohidratos", "var(--carb)")}
-        ${macro("f", "Grasas", "var(--fat)")}
-      </div>
-    </section>
-
-    ${MEALS.map((m) => {
+    <div class="sec"><h2>Comidas</h2><button class="btn filled" id="addBtn"><span class="msr">add</span>Añadir</button></div>
+    <div class="meal-list">${MEALS.map((m) => {
       const es = day.entries.filter((e) => e.meal === m.id);
       const mt = totals(es);
       return `<section class="meal">
         <div class="meal-head">
-          <span class="meal-icon" style="background:${m.color}22;color:${m.color}"><span class="msr fill">${m.icon}</span></span>
+          <span class="meal-icon">${foodIcon(m.id)}</span>
           <div class="grow"><h3>${m.name}</h3>
-            <div class="small muted">${es.length ? `P ${r0(mt.p)} g · C ${r0(mt.c)} g · G ${r0(mt.f)} g` : "Sin alimentos"}</div></div>
-          <span class="meal-kcal">${fmt(mt.kcal)} kcal</span>
-          <button class="icon-btn" data-add="${m.id}" aria-label="Añadir a ${m.name}"><span class="msr">add_circle</span></button>
+            <div class="small muted">${es.length ? `P ${r0(mt.p)} g, C ${r0(mt.c)} g, G ${r0(mt.f)} g` : "Sin alimentos"}</div></div>
+          <span class="meal-kcal ${es.length ? "" : "muted"}">${fmt(mt.kcal)}</span>
+          <button class="icon-btn" data-add="${m.id}" aria-label="Añadir a ${m.name}"><span class="msr">add</span></button>
         </div>
         ${es.map((e) => {
           const n = nutrients(e.food, e.grams);
@@ -190,6 +197,10 @@ function renderDiary() {
         }).join("")}
       </section>`;
     }).join("")}
+      <button class="meal-head" data-go="cardio"><span class="meal-icon cardio"><span class="msr">cardio</span></span>
+        <div class="grow"><h3>Cardio</h3><div class="small muted">${cd.steps != null ? `${fmt(cd.steps)} pasos` : cd.min ? `${fmt(cd.kcal)} kcal quemadas` : "Sin cardio"}</div></div>
+        <span class="meal-kcal ${cd.min ? "" : "muted"}">${cd.min} min</span><span class="icon-btn"><span class="msr">chevron_right</span></span></button>
+    </div>
 
     <section class="card">
       <div class="card-title"><h2>Agua</h2><span class="muted">${day.water * 250} ml / ${g.water * 250} ml</span></div>
@@ -201,7 +212,8 @@ function renderDiary() {
   </div>`;
 
   ui.prev = { date: ui.date, pct, left, w: widths };
-  view.querySelectorAll("[data-shift]").forEach((b) => (b.onclick = () => { ui.date = shiftDate(ui.date, +b.dataset.shift); ui.anim = true; render(); }));
+  wireDateRow();
+  $("#addBtn").onclick = () => openAdd(defaultMeal());
   view.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => openAdd(b.dataset.add)));
   view.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
   view.querySelectorAll("[data-entry]").forEach((b) => (b.onclick = () => {
@@ -260,7 +272,7 @@ function openAdd(meal, { fixed = false } = {}) {
     <div class="sheet-body">
       ${fixed ? `<div class="banner"><span class="msr">repeat</span><div><b>Nueva comida fija</b><br>Elige el alimento y los días en que quieres que se añada solo.</div></div>` : ""}
       <div class="chips" id="mealChips">
-        ${MEALS.map((m) => `<button class="chip ${m.id === meal ? "on" : ""}" data-meal="${m.id}"><span class="msr">${m.icon}</span>${m.name}</button>`).join("")}
+        ${MEALS.map((m) => `<button class="chip ${m.id === meal ? "on" : ""}" data-meal="${m.id}">${foodIcon(m.id)}${m.name}</button>`).join("")}
       </div>
       <div id="quick">
         <div class="action-grid">
@@ -709,6 +721,108 @@ async function runAI({ url, b64, text }) {
   paint();
 }
 
+// ================= CARDIO =================
+const HEALTH_HELP = `<ol class="how small">
+  <li>Abre Samsung Health y entra en Ajustes, Health Connect.</li>
+  <li>Permite que comparta pasos, ejercicio, distancia y calorías.</li>
+  <li>Vuelve aquí, pulsa Conectar y acepta los permisos.</li></ol>`;
+
+function healthCard(cd) {
+  if (!isApp) return `<section class="card">
+      <div class="card-title"><h2>Pasos y Samsung Health</h2></div>
+      <p class="muted" style="margin:0 0 14px">Con la app para Android se rellenan solos los pasos y los entrenos de Samsung Health, y puedes poner los widgets en la pantalla de inicio.</p>
+      <a class="btn filled block" href="${APK_URL}"><span class="msr">download</span>Descargar la app Android</a></section>`;
+  if (health.state === "ok") return `<section class="card">
+      <div class="card-title"><h2>Pasos</h2><button class="icon-btn" id="hr" aria-label="Actualizar desde Samsung Health"><span class="msr">flip</span></button></div>
+      <div class="steps">${fmt(cd.steps || 0)}</div>
+      <div class="small muted" style="margin-top:6px">de ${fmt(state.stepsGoal)}${cd.dist ? `, ${(cd.dist / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} km recorridos` : ""}</div>
+      <div class="progress"><i style="width:0;background:var(--cardio)" data-w="${Math.min(100, ((cd.steps || 0) / state.stepsGoal) * 100)}"></i></div></section>`;
+  if (health.state === "loading") return `<section class="card"><div class="line"><div class="spinner" style="width:24px;height:24px;border-width:3px"></div><span class="muted">Leyendo tus pasos</span></div></section>`;
+  const txt = { unavailable: "Este móvil no tiene Health Connect, que es por donde Samsung Health comparte los datos.", update: "Hay que instalar o actualizar Health Connect para leer Samsung Health.", error: "No se han podido leer los datos de Health Connect. Vuelve a intentarlo." }[health.state];
+  return `<section class="card">
+      <div class="card-title"><h2>Conecta Samsung Health</h2></div>
+      ${txt ? `<p class="muted" style="margin:0 0 14px">${txt}</p>` : HEALTH_HELP}
+      ${health.state === "unavailable" ? "" : `<button class="btn filled block" id="hc">${health.state === "update" ? "Instalar Health Connect" : health.state === "error" ? "Reintentar" : "Conectar"}</button>`}</section>`;
+}
+
+function renderCardio() {
+  const cd = cardioDay(ui.date);
+  const goal = state.cardioGoal;
+  const pct = Math.min(1, cd.min / goal);
+  const prev = ui.prevC?.date === ui.date && !ui.anim ? ui.prevC : { pct: 0, min: 0 };
+  const week = Array.from({ length: 7 }, (_, i) => shiftDate(dayKey(), i - 6)).map((k) => ({ k, min: cardioDay(k).min }));
+  const max = Math.max(goal * 1.25, ...week.map((d) => d.min));
+  const total = week.reduce((a, d) => a + d.min, 0);
+  view.innerHTML = `<div class="fade-in">
+    ${dateRow()}
+    ${hero({ cls: "cardio", icon: `<span class="msr">cardio</span>`, from: prev.pct, pct, nFrom: prev.min, n: cd.min, label: "min de cardio",
+      sub: cd.min >= goal ? `Objetivo de ${goal} min cumplido${cd.kcal ? `, ${fmt(cd.kcal)} kcal` : ""}` : `Te faltan ${goal - cd.min} de ${goal}${cd.kcal ? `, llevas ${fmt(cd.kcal)} kcal` : ""}` })}
+    ${healthCard(cd)}
+    <div class="sec" style="margin-top:18px"><h2>Sesiones</h2><button class="btn filled" id="addBtn"><span class="msr">add</span>Añadir</button></div>
+    <section class="meal flat" style="margin-bottom:18px">
+      ${cd.items.map((s) => `<button class="row ${ui.flash.has(s.id) ? "flash" : ""}" data-cs="${esc(s.id)}"><span class="thumb"><span class="msr">cardio</span></span>
+        <div class="grow"><div class="name">${esc(s.title || cardioType(s.type).t)}</div><div class="meta">${fmt(s.kcal)} kcal${s.synced ? ", de Samsung Health" : ""}</div></div>
+        <span class="kcal">${Math.round(s.min)} min</span></button>`).join("") || `<p class="muted" style="margin:0;padding:4px 0">Nada apuntado este día. Pulsa Añadir para registrar una sesión.</p>`}
+    </section>
+    <section class="card">
+      <div class="card-title"><h2>Últimos 7 días</h2><span class="muted small">${fmt(total)} min</span></div>
+      <div class="bars mint"><div class="goal-line" style="bottom:${(goal / max) * 100}%"><span>Objetivo ${goal}</span></div>
+        ${week.map((d, i) => `<div style="--i:${i}" class="b ${d.k === dayKey() ? "today" : ""}"><i style="height:${(d.min / max) * 100}%"></i></div>`).join("")}</div>
+      <div class="bar-labels">${week.map((d) => `<span>${new Date(d.k + "T12:00").toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "")}</span>`).join("")}</div>
+    </section>
+  </div>`;
+  ui.prevC = { date: ui.date, pct, min: cd.min };
+  wireDateRow();
+  $("#addBtn").onclick = () => openCardio();
+  $("#hc")?.addEventListener("click", () => connectHealth());
+  $("#hr")?.addEventListener("click", () => { refreshHealth(); snack("Actualizando desde Samsung Health"); });
+  view.querySelectorAll("[data-cs]").forEach((b) => (b.onclick = () => {
+    const s = cd.items.find((x) => x.id === b.dataset.cs);
+    if (s.synced) snack("Viene de Samsung Health: cámbiala o bórrala allí"); else openCardio(s);
+  }));
+}
+
+function openCardio(s) {
+  let edited = !!s;
+  const date = ui.date;
+  const { el, close } = openDialog(`
+    <div class="dialog-body">
+      <h2>${s ? "Editar cardio" : "Añadir cardio"}</h2>
+      <div class="field" style="margin-top:14px"><label>Actividad</label><select id="ct">${CARDIO.map((c) => `<option value="${c.v}" ${c.v === (s?.type || state.lastCardio || "run") ? "selected" : ""}>${c.t}</option>`).join("")}</select></div>
+      <div class="chips" style="margin-bottom:12px">${[15, 20, 30, 45, 60].map((m) => `<button type="button" class="chip" data-min="${m}">${m} min</button>`).join("")}</div>
+      <div class="grid2">
+        <div class="field"><label>Minutos</label><input id="cm" type="number" inputmode="numeric" min="1" value="${s?.min ?? 30}"></div>
+        <div class="field"><label>Calorías</label><input id="ck" type="number" inputmode="numeric" min="0" value="${s?.kcal ?? ""}"></div>
+      </div>
+      <p class="small muted" style="margin:0">Las calorías se estiman con la actividad y tu peso. Cámbialas si tu reloj o la máquina te dan otro dato.</p>
+    </div>
+    <div class="dialog-actions">
+      ${s ? `<button class="btn text danger" id="del"><span class="msr">delete</span>Eliminar</button><span style="flex:1"></span>` : ""}
+      <button class="btn text" id="cancel">Cancelar</button><button class="btn filled" id="ok">${s ? "Guardar" : "Añadir"}</button>
+    </div>`);
+  const type = $("#ct", el), min = $("#cm", el), kc = $("#ck", el);
+  const est = () => {
+    if (!edited) kc.value = cardioKcal(type.value, +min.value || 0);
+    el.querySelectorAll("[data-min]").forEach((b) => b.classList.toggle("on", +b.dataset.min === +min.value));
+  };
+  const recalc = () => { edited = false; est(); };
+  type.onchange = recalc; min.oninput = recalc; kc.oninput = () => (edited = true); est();
+  el.querySelectorAll("[data-min]").forEach((b) => (b.onclick = () => { min.value = b.dataset.min; recalc(); }));
+  $("#cancel", el).onclick = close;
+  $("#ok", el).onclick = () => {
+    const m = Math.round(+min.value), k = Math.max(0, Math.round(+kc.value || 0));
+    if (!(m > 0 && m <= 1440)) return snack("Indica los minutos");
+    state.lastCardio = type.value;
+    if (s) { Object.assign(s, { type: type.value, min: m, kcal: k }); save(); ui.flash.add(s.id); } else ui.flash.add(addCardio(date, type.value, m, k).id);
+    close(); render(); snack(s ? "Cambios guardados" : `${m} min de cardio añadidos`);
+  };
+  $("#del", el)?.addEventListener("click", () => {
+    const list = state.cardio[date], i = list.indexOf(s);
+    list.splice(i, 1); save(); close(); render();
+    snack("Sesión eliminada", "Deshacer", () => { list.splice(i, 0, s); save(); render(); });
+  });
+}
+
 // ================= PROGRESO =================
 function renderProgress() {
   const g = state.goals;
@@ -860,6 +974,24 @@ function renderSettings() {
       <button type="button" class="btn tonal block" id="addFixed"><span class="msr">add</span>Añadir comida fija</button>
     </section>
 
+    <form id="cf" class="card">
+      <div class="card-title"><h2>Cardio y pasos</h2></div>
+      <div class="grid2">
+        <div class="field"><label>Cardio al día (min)</label><input id="cg" type="number" inputmode="numeric" value="${state.cardioGoal}"></div>
+        <div class="field"><label>Pasos al día</label><input id="sg" type="number" inputmode="numeric" value="${state.stepsGoal}"></div>
+      </div>
+      <label class="repeat-row" style="margin-bottom:14px"><span class="grow"><b>Sumar el cardio a mis calorías</b><span class="small muted">Lo que quemas se añade a lo que puedes comer ese día</span></span>
+        <input type="checkbox" class="switch" id="cb" ${state.cardioBurn ? "checked" : ""}></label>
+      <button class="btn tonal block">Guardar</button>
+    </form>
+
+    <section class="card">
+      <div class="card-title"><h2>Widgets</h2></div>
+      ${isApp ? `<p class="small muted" style="margin-top:0">Se ponen en la pantalla de inicio del móvil y se actualizan solos.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn filled" style="flex:1" data-pin="kcal">Calorías</button><button class="btn filled" style="flex:1" data-pin="cardio">Cardio y pasos</button></div>`
+      : `<p class="small muted" style="margin-top:0">Los widgets de calorías y de cardio vienen con la app para Android.</p><a class="btn tonal block" href="${APK_URL}"><span class="msr">download</span>Descargar la app Android</a>`}
+    </section>
+
     <form id="af" class="card">
       <div class="card-title"><h2><span class="gem">IA · Gemini</span></h2><span class="small muted">${state.ai.key ? "✅ Configurada" : "Sin configurar"}</span></div>
       <p class="small muted" style="margin-top:0">Clave gratuita de <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Se guarda solo en este dispositivo y solo se usa cuando escaneas una foto.</p>
@@ -880,7 +1012,7 @@ function renderSettings() {
         <button class="btn text danger" id="wipe"><span class="msr">delete_forever</span>Borrar todo</button>
       </div>
     </section>
-    <p class="small muted" style="text-align:center">Cal Counter v0.1 · Datos de productos: Open Food Facts (ODbL)</p>
+    <p class="small muted" style="text-align:center">Cal Counter v0.2 · Datos de productos: Open Food Facts (ODbL)</p>
   </div>`;
 
   let sex = p.sex;
@@ -906,6 +1038,14 @@ function renderSettings() {
     if (!state.autoGoals) Object.assign(state.goals, { kcal: +$("#gk").value || 2000, p: +$("#gp").value || 0, c: +$("#gc").value || 0, f: +$("#gfat").value || 0 });
     save(); snack("Objetivos guardados");
   };
+  $("#cf").onsubmit = (e) => {
+    e.preventDefault();
+    state.cardioGoal = Math.max(1, Math.round(+$("#cg").value) || 30);
+    state.stepsGoal = Math.max(100, Math.round(+$("#sg").value) || 8000);
+    state.cardioBurn = $("#cb").checked;
+    save(); renderSettings(); snack("Objetivos de cardio guardados");
+  };
+  view.querySelectorAll("[data-pin]").forEach((b) => (b.onclick = () => pinWidget(b.dataset.pin)));
   $("#addFixed").onclick = () => openAdd(defaultMeal(), { fixed: true });
   view.querySelectorAll("[data-fixed]").forEach((b) => (b.onclick = () => openFixed(state.fixed.find((f) => f.id === b.dataset.fixed))));
   $("#amodel").onchange = (e) => $("#customWrap").classList.toggle("hidden", e.target.value !== "__custom");
@@ -922,6 +1062,7 @@ function renderSettings() {
   };
   $("#exp").onclick = () => {
     const { ai, ...data } = state; // la clave de API no se exporta
+    if (isApp) return saveFile(`cal-counter-${dayKey()}.json`, JSON.stringify(data, null, 2));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     a.download = `cal-counter-${dayKey()}.json`;
@@ -965,13 +1106,23 @@ document.addEventListener("visibilitychange", () => {
   ui.anim = true; render();
 });
 window.addEventListener("scroll", () => $(".topbar").classList.toggle("scrolled", scrollY > 8), { passive: true });
-window.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  const last = layer.lastElementChild;
-  if (!last) return;
+// Cierra lo que haya abierto encima. Devuelve false si no había nada.
+function closeTop() {
+  const pick = $(".picker-wrap:not(.out) .scrim");
+  if (pick) { pick.click(); return true; }
+  const last = [...layer.children].filter((x) => !x.classList.contains("out")).at(-1);
+  if (!last) return false;
   if (last.classList.contains("scanner")) last.querySelector("#x").click();
-  else if (last.querySelector(".dialog")) last.remove();
+  else if (last.querySelector(".dialog")) animateOut(last);
   else closeLayer();
-});
+  return true;
+}
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTop(); });
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
-render();
+// #cardio abre directamente esa pestaña (lo usa el widget).
+if (location.hash === "#cardio") { history.replaceState(null, "", "./"); go("cardio"); } else render();
+startNative({
+  onHealth: () => { if (ui.tab !== "settings" && ui.tab !== "progress") render(); },
+  go,
+  back: () => closeTop() || (ui.tab !== "diary" && (go("diary"), true)),
+});

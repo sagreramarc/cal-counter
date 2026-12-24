@@ -3,22 +3,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#09111f" />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="description" content="Cal Counter: cuenta calorías y macros con código de barras y escaneo por IA." />
   <title>Cal Counter</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <!-- Pantalla de bienvenida -->
   <div id="splash" aria-hidden="true"><div class="sp-c">
-    <div class="sp-l"><svg viewBox="70 70 372 372"><defs>
-      <linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fdcff"/><stop offset="1" stop-color="#0a9be0"/></linearGradient></defs>
-      <path class="sp-arc" pathLength="1" d="M96 178V150A54 54 0 0 1 150 96H178 M334 96H362A54 54 0 0 1 416 150V178 M416 334V362A54 54 0 0 1 362 416H334 M178 416H150A54 54 0 0 1 96 362V334" fill="none" stroke="url(#spg)" stroke-width="22" stroke-linecap="round" stroke-dasharray="1 1"/>
-      <g class="sp-fruit"><circle cx="362" cy="150" r="13" fill="#6fdcff"/><g transform="translate(256 262) scale(.56) translate(-256 -252)"><path d="M258 132C256 92 284 62 330 56C334 98 304 128 258 132Z" fill="url(#spg)"/><path d="M256 178C280 158 318 146 352 152C398 160 420 204 420 256C420 322 392 392 352 428C334 444 312 448 292 440C278 434 268 430 256 430C244 430 234 434 220 440C200 448 178 444 160 428C120 392 92 322 92 256C92 204 114 160 160 152C194 146 232 158 256 178Z" fill="url(#spg)"/></g></g></svg></div>
+    <div class="sp-l"><svg viewBox="70 70 372 372">
+      <path class="sp-arc" pathLength="1" d="M96 178V150A54 54 0 0 1 150 96H178 M334 96H362A54 54 0 0 1 416 150V178 M416 334V362A54 54 0 0 1 362 416H334 M178 416H150A54 54 0 0 1 96 362V334" fill="none" stroke="#111214" stroke-width="22" stroke-linecap="round" stroke-dasharray="1 1"/>
+      <g class="sp-fruit"><circle cx="362" cy="150" r="13" fill="#111214"/><g transform="translate(256 262) scale(.56) translate(-256 -252)"><path d="M258 132C256 92 284 62 330 56C334 98 304 128 258 132Z" fill="#111214"/><path d="M256 178C280 158 318 146 352 152C398 160 420 204 420 256C420 322 392 392 352 428C334 444 312 448 292 440C278 434 268 430 256 430C244 430 234 434 220 440C200 448 178 444 160 428C120 392 92 322 92 256C92 204 114 160 160 152C194 146 232 158 256 178Z" fill="#111214"/></g></g></svg></div>
     <div class="sp-t">Cal Counter</div><div class="sp-r"></div>
   </div></div>
   <div id="app">
@@ -35,14 +34,11 @@
 
     <main id="view"></main>
 
-    <!-- Botón flotante -->
-    <button class="fab" id="fab" aria-label="Añadir alimento">
-      <span class="msr">add</span><span class="fab-label">Añadir</span>
-    </button>
 
-    <!-- Navegación inferior Material 3 -->
+    <!-- Navegación inferior -->
     <nav class="navbar" id="navbar">
       <button data-tab="diary" class="active"><span class="pill"><span class="msr">menu_book</span></span><span>Diario</span></button>
+      <button data-tab="cardio"><span class="pill"><span class="msr">cardio</span></span><span>Cardio</span></button>
       <button data-tab="progress"><span class="pill"><span class="msr">monitoring</span></span><span>Progreso</span></button>
       <button data-tab="settings"><span class="pill"><span class="msr">settings</span></span><span>Ajustes</span></button>
     </nav>

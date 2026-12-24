@@ -2,10 +2,10 @@
 const KEY = "bocado:v1";
 
 export const MEALS = [
-  { id: "breakfast", name: "Desayuno", icon: "bakery_dining", color: "#ffb547" },
-  { id: "lunch", name: "Comida", icon: "lunch_dining", color: "#3ddc97" },
-  { id: "snack", name: "Merienda", icon: "nutrition", color: "#ff6fb5" },
-  { id: "dinner", name: "Cena", icon: "dinner_dining", color: "#b48cff" },
+  { id: "breakfast", name: "Desayuno", icon: "bakery_dining", color: "#ffa62b" },
+  { id: "lunch", name: "Comida", icon: "lunch_dining", color: "#b5e48c" },
+  { id: "snack", name: "Merienda", icon: "nutrition", color: "#ff7d9c" },
+  { id: "dinner", name: "Cena", icon: "dinner_dining", color: "#c7a6ff" },
 ];
 
 const DEFAULT = {
@@ -16,6 +16,11 @@ const DEFAULT = {
   custom: [],
   recent: [],
   weights: [],
+  cardio: {}, // por día: [{ id, type, min, kcal, at }]
+  health: {}, // por día, de Samsung Health: { steps, dist, sessions: [{ id, type, title, min, kcal, at }] }
+  cardioGoal: 30, // minutos al día
+  stepsGoal: 8000,
+  cardioBurn: false, // sumar las calorías del cardio a las que puedes comer
   fixed: [], // comidas fijas: { id, meal, food, grams, days: [0-6] (0 = domingo) }
   ai: { key: "", model: "gemini-3.5-flash-lite" },
 };
@@ -34,7 +39,9 @@ function load() {
 }
 
 export const state = load();
-export const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const listeners = [];
+export const onSave = (fn) => listeners.push(fn);
+export const save = () => { localStorage.setItem(KEY, JSON.stringify(state)); listeners.forEach((fn) => fn()); };
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 

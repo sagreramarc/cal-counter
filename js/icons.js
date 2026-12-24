@@ -1,4 +1,4 @@
-// Iconos propios de Cal Counter (trazo redondeado, estilo GymLog).
+// Iconos propios de Cal Counter (trazo redondeado).
 // Se escriben como <span class="msr">nombre</span> y hydrateIcons() los cambia por SVG.
 const I = {
   add: '<path d="M12 5v14M5 12h14"/>',
@@ -23,6 +23,9 @@ const I = {
   flag: '<path d="M5 21V4h11.5l-2.2 4 2.2 4H5"/>',
   grid_view: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   repeat: '<path d="M17 3.5l3 3-3 3"/><path d="M4 11.5v-1a4 4 0 0 1 4-4h12"/><path d="M7 20.5l-3-3 3-3"/><path d="M20 12.5v1a4 4 0 0 1-4 4H4"/>',
+  cardio: '<path d="M3 12.5h4l2.5-6.5 4.5 12 2.5-5.5H21"/>',
+  steps: '<path d="M8 4.5c2 0 3 2 3 4.2 0 1.6-.6 2.3-.6 3.8H5.8c0-1.500-.8-2.400-.8-4.200C5 6 6 4.500 8 4.500zM6 15.500h4.300M16 7.500c2 0 3 1.500 3 3.800 0 1.800-.8 2.700-.8 4.200h-4.600c0-1.500-.6-2.200-.6-3.800 0-2.200 1-4.200 3-4.200zM13.700 18.500H18"/>',
+  widgets: '<rect x="4" y="4" width="16" height="7" rx="2.5"/><rect x="4" y="14" width="7" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/>',
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 3.5v5h5M12 7.5V12l3 2"/>',
   local_fire_department: '<path d="M12 2.5c1 3.5-2 5.5-2 8.5 0 1.4.8 2.5 2 2.5s2-1 2-2.4c0-.9-.3-1.6-.6-2.3 2.6 1.3 4.6 4.1 4.6 6.7a6 6 0 0 1-12 0c0-4.6 4.6-7.2 6-13z"/>',
   menu_book: '<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5zM5 20.5A2.5 2.5 0 0 1 7.5 18H19v3H7.5M9 7.5h6M9 11h4"/>',
@@ -43,6 +46,15 @@ const I = {
   nutrition: '<path d="M12 7.5c-1.6-1.3-5.2-1.4-6.5 1.6s-.4 6.6 1.4 9.1 3.6 2.6 5.1 1.7c1.5.9 3.3.8 5.1-1.7s2.7-6.1 1.4-9.1S13.6 6.2 12 7.5zM12 7.5c0-2.2 1-3.6 2.6-4.3"/>',
   dinner_dining: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/>',
 };
+
+// Alimentos a color, uno por comida del día.
+const FOOD = {
+  breakfast: '<path d="M10 13c0-5 6-7 14-7s14 2 14 7c0 3-1.500 4.500-3 5.500V38a4 4 0 0 1-4 4H17a4 4 0 0 1-4-4V18.500C11.500 17.500 10 16 10 13Z" fill="#C97B3A"/><path d="M13.500 13c0-3 4.500-4 10.500-4s10.500 1 10.500 4c0 2.300-1.500 3-3 4v20a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V17c-1.500-1-3-1.700-3-4Z" fill="#F6CF8E"/><path d="M24 16c4 0 6 2.500 6.300 5.500.2 2 1.200 3 1 5.500-.3 4-3.300 7-7.300 7s-7.600-2.500-7.600-6.700c0-2.300 1.200-3.300 1.300-5.300.2-3.500 2.800-6 6.300-6Z" fill="#fff"/><circle cx="24" cy="25.500" r="4.600" fill="#FFB41F"/><circle cx="22.600" cy="24" r="1.200" fill="#FFE08A"/>',
+  lunch: '<circle cx="16" cy="19" r="7" fill="#4CB05A"/><circle cx="24" cy="15" r="7.500" fill="#74CB6B"/><circle cx="32.500" cy="19" r="7" fill="#4CB05A"/><circle cx="18" cy="20" r="5" fill="#F04E45"/><circle cx="16.500" cy="18.500" r="1.300" fill="#FF9C94"/><path d="M25 22l5-11 6 3-4 9Z" fill="#FF9838"/><circle cx="25.500" cy="21" r="4" fill="#FFF3D6"/><circle cx="25.500" cy="21" r="2" fill="#FFC02E"/><path d="M5 22h38c0 9-5 16-12 18.500H17C10 38 5 31 5 22Z" fill="#3D7BE8"/><path d="M5 22h38c0 1.400-.1 2.700-.4 4H5.400C5.100 24.700 5 23.400 5 22Z" fill="#6FA2F7"/>',
+  snack: '<path d="M24 14c5-4 15-3 16 5 1 9-9 22-16 24C17 41 7 28 8 19c1-8 11-9 16-5Z" fill="#F0413E"/><path d="M13 17c-1.500 1.500-1.800 4-1 6.500" stroke="#FF8F88" stroke-width="2.400" stroke-linecap="round" fill="none"/><g fill="#FFE08A"><ellipse cx="18" cy="23" rx="1.100" ry="1.600"/><ellipse cx="24" cy="21" rx="1.100" ry="1.600"/><ellipse cx="30" cy="23" rx="1.100" ry="1.600"/><ellipse cx="21" cy="29" rx="1.100" ry="1.600"/><ellipse cx="27" cy="29" rx="1.100" ry="1.600"/><ellipse cx="24" cy="35.500" rx="1.100" ry="1.600"/><ellipse cx="34.500" cy="20" rx="1.100" ry="1.600"/></g><path d="M24 11c-3-3-8-3-11 0 2 1 3 1.500 4 4 2-.5 3-1 4-2 .5 2 1.500 3.500 3 5 1.500-1.500 2.500-3 3-5 1 1 2 1.500 4 2 1-2.500 2-3 4-4-3-3-8-3-11 0Z" fill="#3DA653"/><path d="M24 12V6" stroke="#2C7F3E" stroke-width="2.600" stroke-linecap="round"/>',
+  dinner: '<path d="M33 24l9-8.500c1-1 2.400-.2 2.100 1.200L42.500 24l1.600 7.300c.3 1.400-1.100 2.200-2.100 1.200Z" fill="#F0693F"/><path d="M17 14c3-5 9-6 13-4l-2 7Z" fill="#F0693F"/><path d="M4 24c5-8 12-11 18-11 7 0 12 6 15 11-3 5-8 11-15 11-6 0-13-3-18-11Z" fill="#FF8A5C"/><path d="M4 24c5 8 12 11 18 11 7 0 12-6 15-11-8 4-22 5-33 0Z" fill="#FFC3A3"/><path d="M17 15.500c3 5 3 12 0 17" stroke="#E45F36" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M23 19.500c1.200 1.300 1.200 3 0 4.300M28.500 19.500c1.200 1.300 1.200 3 0 4.300" stroke="#E45F36" stroke-width="1.800" stroke-linecap="round" fill="none"/><circle cx="11.500" cy="22" r="1.900" fill="#23262B"/>',
+};
+export const foodIcon = (meal) => `<svg class="food-ic" viewBox="0 0 48 48" aria-hidden="true">${FOOD[meal]}</svg>`;
 
 const FILLED = new Set(["water_drop", "local_fire_department"]);
 

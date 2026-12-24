@@ -1,6 +1,6 @@
 // Service worker: la app funciona sin conexión (las búsquedas online e IA no).
-const CACHE = "calcounter-v10";
-const SHELL = ["./", "index.html", "css/styles.css", "js/app.js", "js/store.js", "js/foods.js", "js/api.js", "js/scanner.js", "js/icons.js", "js/controls.js", "fonts/nunito-latin.woff2", "manifest.webmanifest", "icons/icon.svg"];
+const CACHE = "calcounter-v12";
+const SHELL = ["./", "index.html", "css/styles.css", "js/app.js", "js/store.js", "js/foods.js", "js/api.js", "js/scanner.js", "js/icons.js", "js/controls.js", "js/cardio.js", "js/native.js", "fonts/onest-latin.woff2", "manifest.webmanifest", "icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

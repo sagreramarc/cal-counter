@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cal Counter</string>
+    <string name="widget_kcal">Calorías restantes</string>
+    <string name="widget_kcal_desc">Lo que te queda por comer hoy</string>
+    <string name="widget_cardio">Cardio y pasos</string>
+    <string name="widget_cardio_desc">Minutos de cardio y pasos de hoy</string>
+    <string name="privacy_title">Tus datos de salud</string>
+    <string name="privacy_text">Cal Counter lee tus pasos, distancia, entrenos y calorías quemadas de Health Connect, donde los guarda Samsung Health.\n\nSolo se usan para mostrarte tu cardio en la app y en los widgets. Se quedan en este móvil: no se envían a ningún servidor ni se comparten con nadie.\n\nPuedes quitar el permiso cuando quieras desde los ajustes de Health Connect.</string>
+</resources>
