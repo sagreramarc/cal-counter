@@ -12,6 +12,8 @@ export const health = { state: isApp ? "loading" : "web" };
 export const connectHealth = () => N?.connectHealth();
 export const refreshHealth = () => N?.refreshHealth();
 export const pinWidget = (kind) => N?.pinWidget(kind);
+export const canGoogle = !!N?.googleSignIn;
+export const googleSignIn = (clientId) => N?.googleSignIn(clientId);
 export const saveFile = (name, text) => N?.saveFile(name, text);
 
 const push = () => N?.setWidgets(JSON.stringify(widgetData()));
@@ -21,7 +23,7 @@ export function startNative({ onHealth, go, back }) {
   // Android llama a estas tres funciones.
   window.calHealth = (r) => {
     health.state = r.state;
-    if (r.days) { Object.assign(state.health, r.days); save(); }
+    if (r.days && Object.keys(r.days).some((d) => JSON.stringify(r.days[d]) !== JSON.stringify(state.health[d]))) { Object.assign(state.health, r.days); save(); }
     onHealth();
   };
   window.calGo = go;

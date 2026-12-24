@@ -1,11 +1,12 @@
 import { FOODS, searchLocal } from "./foods.js";
-import { state, save, uid, dayKey, getDay, nutrients, totals, addEntry, addFixed, applyFixed, WEEKDAYS, ALL_DAYS, fixedDays, daysLabel, MEALS, ACTIVITY, GOALS, computeGoals } from "./store.js";
+import { state, save, uid, dayKey, getDay, nutrients, totals, addEntry, addFixed, resetState, applyFixed, WEEKDAYS, ALL_DAYS, fixedDays, daysLabel, MEALS, ACTIVITY, GOALS, computeGoals } from "./store.js";
 import { lookupBarcode, searchOFF, analyzeFood, imageToB64, AI_MODELS } from "./api.js";
 import { startScanner } from "./scanner.js";
 import { foodIcon, hydrateIcons } from "./icons.js";
 import { enhanceSelects } from "./controls.js";
 import { CARDIO, cardioType, cardioKcal, addCardio, cardioDay, kcalBudget } from "./cardio.js";
-import { isApp, APK_URL, health, connectHealth, refreshHealth, pinWidget, saveFile, startNative } from "./native.js";
+import { isApp, APK_URL, health, connectHealth, refreshHealth, pinWidget, saveFile, startNative, canGoogle, googleSignIn } from "./native.js";
+import { cloud, startCloud, syncNow, login, logout, deleteAccount } from "./sync.js";
 
 // ---------- utilidades ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -933,6 +934,7 @@ function renderSettings() {
   const customModel = !AI_MODELS.some((m) => m.v === state.ai.model);
   view.innerHTML = `<div class="fade-in">
     <div class="date-row"><h1>Ajustes</h1></div>
+    <section class="card" id="account"></section>
     <form id="pf" class="card">
       <div class="card-title"><h2>Perfil</h2></div>
       <div class="field"><label>Nombre</label><input id="name" value="${esc(p.name)}" placeholder="Tu nombre"></div>
@@ -1005,7 +1007,7 @@ function renderSettings() {
 
     <section class="card">
       <div class="card-title"><h2>Datos</h2></div>
-      <p class="small muted" style="margin-top:0">Todo se guarda en tu dispositivo. Haz copias de seguridad de vez en cuando.</p>
+      <p class="small muted" style="margin-top:0">Tus datos se guardan en este dispositivo y, si vinculas tu cuenta de Google, también en la nube. La clave de Gemini nunca sale de aquí.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn outlined" id="exp"><span class="msr">download</span>Exportar</button>
         <button class="btn outlined" id="imp"><span class="msr">upload</span>Importar</button>
@@ -1015,6 +1017,9 @@ function renderSettings() {
     <p class="small muted" style="text-align:center">Cal Counter v0.2 · Datos de productos: Open Food Facts (ODbL)</p>
   </div>`;
 
+  renderAccount();
+  ui.dirty = false;
+  view.oninput = () => (ui.dirty = true);
   let sex = p.sex;
   view.querySelectorAll("#sex button").forEach((b) => (b.onclick = () => { sex = b.dataset.v; view.querySelectorAll("#sex button").forEach((x) => x.classList.toggle("on", x === b)); }));
   $("#pf").onsubmit = (e) => {
@@ -1061,7 +1066,7 @@ function renderSettings() {
     $("#atest").textContent = "Probar";
   };
   $("#exp").onclick = () => {
-    const { ai, ...data } = state; // la clave de API no se exporta
+    const { ai, sync, ...data } = state; // ni la clave de API ni la sesión se exportan
     if (isApp) return saveFile(`cal-counter-${dayKey()}.json`, JSON.stringify(data, null, 2));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -1075,16 +1080,103 @@ function renderSettings() {
       try {
         const d = JSON.parse(await inp.files[0].text());
         if (!d.days) throw 0;
+        delete d.sync; delete d.ai;
         Object.assign(state, d); save(); render(); snack("Datos importados");
       } catch { snack("Archivo no válido"); }
     };
     inp.click();
   };
   $("#wipe").onclick = () => {
-    const { el, close } = openDialog(`<div class="dialog-body"><h2>¿Borrar todos los datos?</h2><p class="muted">Se eliminarán tu diario, perfil, pesos y alimentos creados de este dispositivo. No se puede deshacer.</p></div>
+    const { el, close } = openDialog(`<div class="dialog-body"><h2>¿Borrar todos los datos?</h2><p class="muted">Se eliminarán tu diario, perfil, pesos y alimentos creados ${linked() ? "en todos tus dispositivos y en la nube" : "de este dispositivo"}. No se puede deshacer.</p></div>
       <div class="dialog-actions"><button class="btn text" id="c">Cancelar</button><button class="btn filled" id="ok" style="background:var(--error)">Borrar</button></div>`);
     $("#c", el).onclick = close;
-    $("#ok", el).onclick = () => { localStorage.removeItem("bocado:v1"); location.reload(); };
+    $("#ok", el).onclick = async () => {
+      if (linked()) { resetState(); save(); close(); render(); await syncNow(); return snack(cloud.state === "ok" ? "Datos borrados" : "Se borrarán de la nube cuando haya conexión"); }
+      localStorage.removeItem("bocado:v1"); location.reload();
+    };
+  };
+}
+
+// ---------- cuenta y nube ----------
+const linked = () => !!state.sync?.uid && cloud.state !== "out" && cloud.state !== "off";
+const CLOUD_TEXT = {
+  loading: "Conectando…", syncing: "Sincronizando…", offline: "Sin conexión. Se sincronizará sola al volver.",
+  error: "No se ha podido sincronizar. Se volverá a intentar en un momento.",
+};
+function renderAccount() {
+  const box = $("#account");
+  if (!box) return;
+  const u = state.sync?.user;
+  if (cloud.state === "off" || (cloud.state === "loading" && !u)) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  if (cloud.state !== "out") {
+    const ok = CLOUD_TEXT[cloud.state] || `Todo guardado, ${new Date(cloud.last).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}`;
+    box.innerHTML = `<div class="card-title"><h2>Tu cuenta</h2></div>
+      <p style="margin:0;overflow-wrap:anywhere"><b>${esc(u.email || u.name)}</b></p><p class="small muted" style="margin:2px 0 14px" role="status">${ok}</p>
+      <div style="display:flex;gap:8px"><button class="btn tonal" style="flex:1" id="syncNow">Sincronizar</button><button class="btn tonal" style="flex:1" id="logout">Cerrar sesión</button></div>`;
+    $("#syncNow").onclick = syncNow;
+    $("#logout").onclick = openLogout;
+    return;
+  }
+  if (box.querySelector("#google")) return;
+  box.innerHTML = `<div class="card-title"><h2>Guarda tus datos en la nube</h2></div>
+    <p class="small muted" style="margin:0 0 14px">${u ? `La sesión de ${esc(u.email)} está cerrada. Entra otra vez para seguir sincronizando.` : "Entra con Google y tendrás el diario, el peso y el cardio al día en todos tus dispositivos."}</p>
+    <div id="google"></div>`;
+  googleButton($("#google"));
+}
+async function googleButton(slot) {
+  if (isApp) {
+    slot.innerHTML = canGoogle ? `<button class="btn filled block">Entrar con Google</button>` : `<a class="btn filled block" href="${APK_URL}">Actualiza la app para entrar con Google</a>`;
+    if (canGoogle) slot.firstChild.onclick = () => googleSignIn(cloud.clientId);
+    return;
+  }
+  try {
+    await (googleButton.lib ||= new Promise((ok, no) => {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client"; s.onload = ok;
+      s.onerror = () => { googleButton.lib = null; no(); };
+      document.head.append(s);
+    }));
+    google.accounts.id.initialize({ client_id: cloud.clientId, callback: (r) => signIn(r.credential) });
+    google.accounts.id.renderButton(slot, { theme: "filled_black", shape: "pill", size: "large", text: "continue_with", locale: "es", width: Math.min(400, slot.clientWidth || 300) });
+  } catch { slot.innerHTML = `<p class="small muted">No se ha podido cargar Google. Comprueba la conexión.</p>`; }
+}
+async function signIn(credential) {
+  try {
+    await login(credential, askOtherAccount);
+    $("#account")?.replaceChildren();
+    ui.anim = true; render();
+    snack(cloud.state === "ok" ? "Cuenta vinculada. Tus datos están en la nube" : "Cuenta vinculada. Se sincronizará en un momento");
+  } catch (e) { snack(e.status ? "Google no ha validado la cuenta. Prueba otra vez" : "No hay conexión. Prueba otra vez"); }
+}
+// La app Android devuelve aquí el resultado de elegir cuenta.
+window.calGoogle = (r) => {
+  if (r.credential) signIn(r.credential);
+  else if (r.error !== "cancelled") snack(r.error === "no_account" ? "Añade una cuenta de Google al móvil y vuelve a probar" : "No se ha podido entrar con Google");
+};
+const askOtherAccount = (old, now) => new Promise((done) => {
+  const { el, close } = openDialog(`<div class="dialog-body"><h2>Este dispositivo tiene datos de otra cuenta</h2><p class="muted">Son de ${esc(old.email)}. ¿Qué hago con ellos al entrar con ${esc(now.email)}?</p></div>
+    <div class="dialog-actions" style="flex-direction:column;align-items:stretch"><button class="btn filled" data-r="replace">Quitarlos de este dispositivo</button><button class="btn tonal" data-r="merge">Juntarlos con esta cuenta</button></div>`);
+  let r = "replace";
+  el.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { r = b.dataset.r; done(r); close(); }));
+});
+function openLogout() {
+  const { el, close } = openDialog(`<div class="dialog-body"><h2>Cerrar sesión</h2><p class="muted">Lo que ya está en la nube se queda guardado en tu cuenta.</p></div>
+    <div class="dialog-actions" style="flex-direction:column;align-items:stretch"><button class="btn filled" id="keep">Cerrar y dejar los datos aquí</button>
+      <button class="btn tonal" id="clean">Cerrar y quitar los datos de aquí</button><button class="btn text danger" id="del">Eliminar mi cuenta de la nube</button><button class="btn text" id="c">Cancelar</button></div>`);
+  const run = (fn, msg) => async () => {
+    close();
+    try { await fn(); $("#account")?.replaceChildren(); render(); snack(msg); } catch { snack("No hay conexión. Prueba otra vez"); }
+  };
+  $("#c", el).onclick = close;
+  $("#keep", el).onclick = run(() => logout(false), "Sesión cerrada");
+  $("#clean", el).onclick = run(() => logout(true), "Sesión cerrada y datos quitados de aquí");
+  $("#del", el).onclick = () => {
+    close();
+    const d = openDialog(`<div class="dialog-body"><h2>¿Eliminar tu cuenta?</h2><p class="muted">Se borra todo lo que hay en la nube y no se puede recuperar. Los datos de este dispositivo se quedan.</p></div>
+      <div class="dialog-actions"><button class="btn text" id="c">Cancelar</button><button class="btn filled" id="ok" style="background:var(--error)">Eliminar</button></div>`);
+    $("#c", d.el).onclick = d.close;
+    $("#ok", d.el).onclick = async () => { d.close(); try { await deleteAccount(); $("#account")?.replaceChildren(); render(); snack("Cuenta eliminada de la nube"); } catch { snack("No hay conexión. Prueba otra vez"); } };
   };
 }
 
@@ -1125,4 +1217,10 @@ startNative({
   onHealth: () => { if (ui.tab !== "settings" && ui.tab !== "progress") render(); },
   go,
   back: () => closeTop() || (ui.tab !== "diary" && (go("diary"), true)),
+});
+startCloud({
+  busy: () => [...layer.children].some((x) => !x.classList.contains("out")),
+  // Llegan cambios de otro dispositivo: se repinta, salvo que estés escribiendo en Ajustes.
+  changed: () => { if (ui.tab !== "settings" || !ui.dirty) render(); },
+  status: renderAccount,
 });

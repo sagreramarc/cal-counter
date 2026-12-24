@@ -1,4 +1,4 @@
-// Estado persistente en localStorage (todo se queda en el dispositivo).
+// Estado persistente en localStorage (js/sync.js lo copia a la nube si hay cuenta).
 const KEY = "bocado:v1";
 
 export const MEALS = [
@@ -8,7 +8,7 @@ export const MEALS = [
   { id: "dinner", name: "Cena", icon: "dinner_dining", color: "#c7a6ff" },
 ];
 
-const DEFAULT = {
+export const DEFAULT = {
   profile: null, // { name, sex, age, height, weight, activity, goal }
   goals: { kcal: 2000, p: 120, c: 225, f: 67, water: 8 },
   autoGoals: true,
@@ -42,6 +42,13 @@ export const state = load();
 const listeners = [];
 export const onSave = (fn) => listeners.push(fn);
 export const save = () => { localStorage.setItem(KEY, JSON.stringify(state)); listeners.forEach((fn) => fn()); };
+
+// Vuelve a los valores de fábrica. La clave de Gemini es de este dispositivo y se queda.
+export function resetState() {
+  const { ai, sync } = state;
+  for (const k in state) delete state[k];
+  Object.assign(state, structuredClone(DEFAULT), { ai }, sync ? { sync } : {});
+}
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -149,7 +156,8 @@ export function applyFixed(key) {
   const wd = new Date(key + "T12:00").getDay();
   for (const f of state.fixed) {
     if (day.fixedDone.includes(f.id) || !fixedDays(f).includes(wd)) continue;
-    day.entries.push({ id: uid(), meal: f.meal, grams: f.grams, food: { ...f.food }, at: Date.now(), fixed: f.id });
+    // El mismo id en todos los dispositivos, para que al sincronizar no salga repetida.
+    day.entries.push({ id: `fx-${f.id}`, meal: f.meal, grams: f.grams, food: { ...f.food }, at: Date.now(), fixed: f.id });
     day.fixedDone.push(f.id);
     n++;
   }

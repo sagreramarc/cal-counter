@@ -1,3 +1,5 @@
 android
 .github
 *.md
+test
+node_modules

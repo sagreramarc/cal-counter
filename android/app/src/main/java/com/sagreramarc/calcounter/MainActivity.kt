@@ -23,11 +23,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -119,6 +125,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Google no permite iniciar sesión dentro de un WebView: se usa el selector de cuentas del sistema.
+    private fun googleSignIn(clientId: String) {
+        lifecycleScope.launch {
+            val r = JSONObject()
+            try {
+                val request = GetCredentialRequest.Builder().addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build()).build()
+                val c = CredentialManager.create(this@MainActivity).getCredential(this@MainActivity, request).credential
+                r.put("credential", GoogleIdTokenCredential.createFrom(c.data).idToken)
+            } catch (e: GetCredentialCancellationException) {
+                r.put("error", "cancelled")
+            } catch (e: NoCredentialException) {
+                r.put("error", "no_account")
+            } catch (e: Exception) {
+                android.util.Log.w("CalCounter", "No se pudo entrar con Google", e)
+                r.put("error", "failed")
+            }
+            js("window.calGoogle && window.calGoogle($r)")
+        }
+    }
+
     private fun open(uri: Uri) = try {
         startActivity(Intent(Intent.ACTION_VIEW, uri))
     } catch (e: ActivityNotFoundException) {
@@ -150,6 +176,8 @@ class MainActivity : ComponentActivity() {
                 toast("Mantén pulsada la pantalla de inicio, toca Widgets y busca Cal Counter")
             }
         }
+
+        @JavascriptInterface fun googleSignIn(clientId: String) = runOnUiThread { this@MainActivity.googleSignIn(clientId) }
 
         @JavascriptInterface fun saveFile(name: String, text: String) = runOnUiThread {
             export = text
