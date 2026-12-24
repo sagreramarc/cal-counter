@@ -1,5 +1,5 @@
 // Service worker: la app funciona sin conexión (las búsquedas online e IA no).
-const CACHE = "calcounter-v13";
+const CACHE = "calcounter-v14";
 const SHELL = ["./", "index.html", "css/styles.css", "js/app.js", "js/store.js", "js/foods.js", "js/api.js", "js/scanner.js", "js/icons.js", "js/controls.js", "js/cardio.js", "js/native.js", "js/sync.js", "fonts/onest-latin.woff2", "manifest.webmanifest", "icons/icon.svg"];
 
 self.addEventListener("install", (e) => {

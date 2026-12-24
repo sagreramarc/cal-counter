@@ -1014,7 +1014,7 @@ function renderSettings() {
         <button class="btn text danger" id="wipe"><span class="msr">delete_forever</span>Borrar todo</button>
       </div>
     </section>
-    <p class="small muted" style="text-align:center">Cal Counter v0.2 · Datos de productos: Open Food Facts (ODbL)</p>
+    <p class="small muted" style="text-align:center">Cal Counter v0.3 · Datos de productos: Open Food Facts (ODbL) · <a href="privacidad.html">Privacidad</a></p>
   </div>`;
 
   renderAccount();
